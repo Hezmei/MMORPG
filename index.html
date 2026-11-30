@@ -1,0 +1,536 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <title>Reinos de Aldra</title>
+  <style>
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: #14161c; color: #eee;
+  font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+.hidden { display: none !important; }
+
+/* ===== Creación de personaje ===== */
+.screen { max-width: 640px; margin: 0 auto; padding: 20px 16px 40px; }
+h1 { margin: 0; font-size: 28px; color: #f2c14e; }
+.sub { margin: 4px 0 18px; color: #aab; }
+label { display: block; margin: 16px 0 6px; font-weight: 600; color: #cdd; }
+#name { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #3a3f4d;
+  background: #1d2029; color: #fff; font-size: 16px; }
+.row { display: flex; gap: 8px; }
+.gender { flex: 1; padding: 12px; border-radius: 10px; border: 2px solid #3a3f4d;
+  background: #1d2029; color: #fff; font-size: 16px; }
+.gender.sel { border-color: #f2c14e; background: #2a2820; }
+
+#races { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.race { text-align: left; padding: 10px; border-radius: 12px; border: 2px solid #3a3f4d;
+  background: #1d2029; color: #eee; display: flex; flex-direction: column; gap: 3px; }
+.race .ic { font-size: 28px; }
+.race small { color: #9aa; font-size: 12px; line-height: 1.3; }
+.race.sel { border-color: #f2c14e; background: #2a2820; }
+
+#start { width: 100%; margin-top: 22px; padding: 15px; border: 0; border-radius: 12px;
+  background: #f2c14e; color: #1a1a1a; font-size: 18px; font-weight: 700; }
+
+/* ===== Juego ===== */
+#game { position: fixed; inset: 0; overflow: hidden; touch-action: none; }
+#canvas { display: block; width: 100%; height: 100%; }
+#hud { position: absolute; top: 8px; left: 8px; padding: 6px 10px; border-radius: 8px;
+  background: rgba(0,0,0,.55); font-size: 13px; line-height: 1.5; pointer-events: none; }
+
+#chat { position: absolute; left: 8px; bottom: 8px; width: min(58vw, 380px); }
+#chatlog { max-height: 22vh; overflow-y: auto; font-size: 13px; line-height: 1.35;
+  background: rgba(0,0,0,.45); border-radius: 8px; padding: 6px 8px; margin-bottom: 4px; }
+#chatlog div { margin: 2px 0; word-break: break-word; }
+#chatlog .sys { color: #f2c14e; }
+#chatlog b { color: #9fd1ff; }
+#chatform { display: flex; gap: 4px; }
+#chatinput { flex: 1; min-width: 0; padding: 9px; border-radius: 8px; border: 0;
+  background: rgba(0,0,0,.65); color: #fff; font-size: 16px; }
+#chatform button { padding: 0 12px; border: 0; border-radius: 8px; background: #f2c14e; font-size: 16px; }
+
+#dpad { position: absolute; right: 12px; bottom: 16px; width: 150px; height: 150px;
+  display: grid; grid-template-columns: 1fr 1fr 1fr; grid-template-rows: 1fr 1fr 1fr; gap: 4px; }
+#dpad button { border: 0; border-radius: 12px; background: rgba(255,255,255,.22);
+  color: #fff; font-size: 20px; touch-action: none; user-select: none; -webkit-user-select: none; }
+#dpad [data-d="up"]    { grid-column: 2; grid-row: 1; }
+#dpad [data-d="left"]  { grid-column: 1; grid-row: 2; }
+#dpad [data-d="right"] { grid-column: 3; grid-row: 2; }
+#dpad [data-d="down"]  { grid-column: 2; grid-row: 3; }
+
+</style>
+</head>
+<body>
+
+  <!-- Pantalla de creación de personaje -->
+  <main id="create" class="screen">
+    <h1>Reinos de Aldra</h1>
+    <p class="sub">Creá tu personaje y empezá tu aventura</p>
+
+    <label for="name">Nombre</label>
+    <input id="name" maxlength="16" placeholder="Tu nombre" autocomplete="off">
+
+    <label>Género</label>
+    <div class="row" id="genders">
+      <button type="button" class="gender sel" data-g="m">♂ Hombre</button>
+      <button type="button" class="gender" data-g="f">♀ Mujer</button>
+    </div>
+
+    <label>Raza</label>
+    <div id="races"></div>
+
+    <button id="start" type="button">Entrar al mundo</button>
+  </main>
+
+  <!-- Pantalla de juego -->
+  <div id="game" class="hidden">
+    <canvas id="canvas"></canvas>
+    <div id="hud"></div>
+
+    <div id="chat">
+      <div id="chatlog"></div>
+      <form id="chatform" autocomplete="off">
+        <input id="chatinput" maxlength="120" placeholder="Escribí un mensaje...">
+        <button type="submit">➤</button>
+      </form>
+    </div>
+
+    <div id="dpad">
+      <button data-d="up">▲</button>
+      <button data-d="left">◀</button>
+      <button data-d="right">▶</button>
+      <button data-d="down">▼</button>
+    </div>
+  </div>
+
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <script>
+// config.js — Configuración de Firebase.
+//
+// Mientras esto valga null, el juego funciona en "modo local" (solo vos, sin servidor).
+// Cuando crees tu proyecto en Firebase, reemplazá null por el objeto que te da la consola:
+//
+// window.FIREBASE_CONFIG = {
+//   apiKey: "...",
+//   authDomain: "...",
+//   databaseURL: "https://TU-PROYECTO-default-rtdb.firebaseio.com",
+//   projectId: "...",
+//   appId: "..."
+// };
+
+window.FIREBASE_CONFIG = null;
+
+// world.js — Mundo y razas (datos puros, sin DOM).
+// Se usa en el cliente y más adelante también podrá usarse en un servidor.
+(function (root) {
+  'use strict';
+
+  const W = 80;      // ancho del mapa en tiles
+  const H = 60;      // alto del mapa en tiles
+  const TILE = 32;   // tamaño de cada tile en píxeles
+
+  // Tipos de tile
+  const T = { GRASS: 0, SAND: 1, WATER: 2, TREE: 3, ROCK: 4 };
+
+  // ===== RAZAS =====
+  // speed: multiplicador de velocidad. hp: vida base.
+  // bonus: rasgo pasivo (se aplicará en fases siguientes: minería, fabricación, comercio...)
+  const RACES = {
+    human: {
+      name: 'Humano', icon: '🧑', color: '#e0b48a', hp: 100, speed: 1.0,
+      bonus: 'Aprendiz veloz: +10% de experiencia',
+      skill: 'Segundo aliento'
+    },
+    elf: {
+      name: 'Elfo', icon: '🧝', color: '#8fd3a4', hp: 85, speed: 1.1,
+      bonus: 'Ojo del bosque: +20% de recolección',
+      skill: 'Flecha certera'
+    },
+    dwarf: {
+      name: 'Enano', icon: '🧔', color: '#c98a5a', hp: 120, speed: 0.9,
+      bonus: 'Manos de forja: +25% en minería y fabricación',
+      skill: 'Piel de piedra'
+    },
+    ogre: {
+      name: 'Ogro', icon: '👹', color: '#a3b05a', hp: 160, speed: 0.8,
+      bonus: 'Fuerza bruta: más daño y más carga',
+      skill: 'Golpe aplastante'
+    },
+    goblin: {
+      name: 'Duende', icon: '👺', color: '#6fbf5f', hp: 80, speed: 1.2,
+      bonus: 'Regateo: mejores precios al comerciar',
+      skill: 'Paso sombrío'
+    },
+    beastkin: {
+      name: 'Mitad bestia', icon: '🐺', color: '#b58a6a', hp: 105, speed: 1.15,
+      bonus: 'Sentidos agudos: +20% de recursos al cazar',
+      skill: 'Zarpazo'
+    }
+  };
+
+  // ===== MAPA (determinista: todos los jugadores ven el mismo mundo) =====
+  function hash(x, y) {
+    let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263)) | 0;
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    h ^= h >>> 16;
+    return (h >>> 0) / 4294967295;
+  }
+
+  function smooth(x, y) {
+    const xi = Math.floor(x), yi = Math.floor(y);
+    const xf = x - xi, yf = y - yi;
+    const u = xf * xf * (3 - 2 * xf);
+    const v = yf * yf * (3 - 2 * yf);
+    const a = hash(xi, yi), b = hash(xi + 1, yi);
+    const c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1);
+    return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+  }
+
+  function genTile(x, y) {
+    const edge = Math.min(x, y, W - 1 - x, H - 1 - y);
+    if (edge < 3) return T.WATER;
+    const dx = x - W / 2, dy = y - H / 2;
+    if (dx * dx + dy * dy < 36) return T.GRASS;   // zona de aparición despejada
+    const n = smooth(x / 9, y / 9) * 0.65 + smooth(x / 4, y / 4) * 0.35;
+    if (n < 0.34) return T.WATER;
+    if (n < 0.40) return T.SAND;
+    if (n > 0.72) return T.ROCK;                  // montañas (se podrán minar)
+    if (hash(x * 7 + 3, y * 13 + 5) < 0.07) return T.TREE;
+    return T.GRASS;
+  }
+
+  const map = [];
+  for (let y = 0; y < H; y++) {
+    const row = [];
+    for (let x = 0; x < W; x++) row.push(genTile(x, y));
+    map.push(row);
+  }
+
+  function tileAt(tx, ty) {
+    if (tx < 0 || ty < 0 || tx >= W || ty >= H) return T.WATER;
+    return map[ty][tx];
+  }
+
+  function isBlockedTile(tx, ty) {
+    const t = tileAt(tx, ty);
+    return t === T.WATER || t === T.TREE || t === T.ROCK;
+  }
+
+  function isBlockedPx(px, py) {
+    return isBlockedTile(Math.floor(px / TILE), Math.floor(py / TILE));
+  }
+
+  const api = { W, H, TILE, T, RACES, map, tileAt, isBlockedTile, isBlockedPx };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.World = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+// game.js — Cliente del juego (fase 1): personaje, mapa, movimiento, chat y modo online.
+'use strict';
+
+const { W, H, TILE, T, RACES, map, isBlockedPx } = World;
+const $ = (id) => document.getElementById(id);
+const canvas = $('canvas');
+const ctx = canvas.getContext('2d');
+
+let me = null;                 // mi personaje
+let others = {};               // otros jugadores (modo online)
+let net = { on: false, uid: 'local', ref: null, db: null };
+let selRace = 'human';
+let selGender = 'm';
+let viewW = 0, viewH = 0;
+
+const keys = {};
+const dpad = { x: 0, y: 0 };
+
+const TILE_COLORS = ['#4f8a3a', '#d9c27a', '#2f6fb5', '#4f8a3a', '#7a7a82'];
+
+// ================= CREACIÓN DE PERSONAJE =================
+function buildCreate() {
+  const box = $('races');
+  box.innerHTML = '';
+  for (const [id, r] of Object.entries(RACES)) {
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'race' + (id === selRace ? ' sel' : '');
+    el.dataset.id = id;
+    el.innerHTML =
+      '<span class="ic">' + r.icon + '</span><b>' + r.name + '</b>' +
+      '<small>❤ ' + r.hp + ' · ⚡ ' + Math.round(r.speed * 100) + '%</small>' +
+      '<small>' + r.bonus + '</small>' +
+      '<small>Habilidad: ' + r.skill + '</small>';
+    el.addEventListener('click', () => {
+      selRace = id;
+      document.querySelectorAll('.race').forEach((n) => n.classList.toggle('sel', n.dataset.id === id));
+    });
+    box.appendChild(el);
+  }
+  document.querySelectorAll('.gender').forEach((b) => {
+    b.addEventListener('click', () => {
+      selGender = b.dataset.g;
+      document.querySelectorAll('.gender').forEach((n) => n.classList.toggle('sel', n === b));
+    });
+  });
+
+  // Recuperar personaje guardado
+  try {
+    const saved = JSON.parse(localStorage.getItem('aldra_char') || 'null');
+    if (saved && RACES[saved.race]) {
+      $('name').value = saved.name || '';
+      selRace = saved.race;
+      selGender = saved.gender === 'f' ? 'f' : 'm';
+      document.querySelectorAll('.race').forEach((n) => n.classList.toggle('sel', n.dataset.id === selRace));
+      document.querySelectorAll('.gender').forEach((n) => n.classList.toggle('sel', n.dataset.g === selGender));
+    }
+  } catch (e) { /* sin almacenamiento */ }
+}
+
+async function startGame() {
+  const name = $('name').value.trim().slice(0, 16) || 'Aventurero';
+  me = {
+    name, race: selRace, gender: selGender,
+    x: W * TILE / 2 + (Math.random() - 0.5) * 80,
+    y: H * TILE / 2 + (Math.random() - 0.5) * 80
+  };
+  try { localStorage.setItem('aldra_char', JSON.stringify({ name, race: selRace, gender: selGender })); } catch (e) {}
+
+  $('create').classList.add('hidden');
+  $('game').classList.remove('hidden');
+  resize();
+  addChat({ sys: true, text: 'Bienvenido a Reinos de Aldra, ' + name + '.' });
+  await initNet();
+  requestAnimationFrame(loop);
+}
+
+// ================= RED (Firebase Realtime Database) =================
+function setStatus(t) { net.status = t; }
+
+async function initNet() {
+  const cfg = window.FIREBASE_CONFIG;
+  if (!cfg || typeof firebase === 'undefined') {
+    setStatus('Modo local (sin servidor)');
+    addChat({ sys: true, text: 'Modo local: nadie más puede verte hasta conectar Firebase.' });
+    return;
+  }
+  try {
+    firebase.initializeApp(cfg);
+    await firebase.auth().signInAnonymously();
+    net.uid = firebase.auth().currentUser.uid;
+    net.db = firebase.database();
+    net.ref = net.db.ref('players/' + net.uid);
+    net.ref.onDisconnect().remove();
+    await net.ref.set({ name: me.name, race: me.race, gender: me.gender, x: Math.round(me.x), y: Math.round(me.y) });
+
+    net.db.ref('players').on('value', (snap) => {
+      const v = snap.val() || {};
+      for (const uid of Object.keys(v)) {
+        if (uid === net.uid) continue;
+        const p = v[uid];
+        if (!others[uid]) others[uid] = { rx: p.x, ry: p.y };
+        Object.assign(others[uid], p);
+      }
+      for (const uid of Object.keys(others)) if (!v[uid]) delete others[uid];
+    });
+
+    net.db.ref('chat').limitToLast(30).on('child_added', (snap) => {
+      const m = snap.val();
+      if (m && typeof m.text === 'string') addChat({ name: m.name, text: m.text });
+    });
+
+    net.on = true;
+    setStatus('Online');
+    window.addEventListener('pagehide', () => { try { net.ref.remove(); } catch (e) {} });
+  } catch (e) {
+    console.error(e);
+    setStatus('Sin conexión al servidor: modo local');
+    addChat({ sys: true, text: 'No se pudo conectar al servidor. Seguís en modo local.' });
+  }
+}
+
+let lastSend = 0, lastSentX = 0, lastSentY = 0;
+function syncPosition(now) {
+  if (!net.on || now - lastSend < 120) return;
+  if (Math.abs(me.x - lastSentX) < 1 && Math.abs(me.y - lastSentY) < 1) return;
+  lastSend = now; lastSentX = me.x; lastSentY = me.y;
+  net.ref.update({ x: Math.round(me.x), y: Math.round(me.y) });
+}
+
+// ================= CHAT =================
+function addChat(m) {
+  const log = $('chatlog');
+  const d = document.createElement('div');
+  if (m.sys) {
+    d.className = 'sys';
+    d.textContent = m.text;
+  } else {
+    const b = document.createElement('b');
+    b.textContent = String(m.name || '???').slice(0, 16) + ': ';
+    d.appendChild(b);
+    d.appendChild(document.createTextNode(String(m.text).slice(0, 120)));
+  }
+  log.appendChild(d);
+  while (log.children.length > 40) log.removeChild(log.firstChild);
+  log.scrollTop = log.scrollHeight;
+}
+
+function sendChat(text) {
+  text = text.trim().slice(0, 120);
+  if (!text) return;
+  if (net.on) {
+    net.db.ref('chat').push({ name: me.name, text, t: firebase.database.ServerValue.TIMESTAMP });
+  } else {
+    addChat({ name: me.name, text });
+  }
+}
+
+// ================= ENTRADA =================
+function bindInput() {
+  window.addEventListener('keydown', (e) => {
+    if (e.target.tagName === 'INPUT') return;
+    keys[e.key.toLowerCase()] = true;
+    if (e.key === 'Enter') { e.preventDefault(); $('chatinput').focus(); }
+  });
+  window.addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
+
+  $('chatform').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const inp = $('chatinput');
+    sendChat(inp.value);
+    inp.value = '';
+    inp.blur();
+  });
+
+  const dirs = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+  const held = new Set();
+  const refresh = () => {
+    dpad.x = 0; dpad.y = 0;
+    held.forEach((d) => { dpad.x += dirs[d][0]; dpad.y += dirs[d][1]; });
+  };
+  document.querySelectorAll('#dpad button').forEach((b) => {
+    const d = b.dataset.d;
+    const on = (e) => { e.preventDefault(); held.add(d); refresh(); };
+    const off = (e) => { e.preventDefault(); held.delete(d); refresh(); };
+    b.addEventListener('pointerdown', on);
+    b.addEventListener('pointerup', off);
+    b.addEventListener('pointerleave', off);
+    b.addEventListener('pointercancel', off);
+    b.addEventListener('contextmenu', (e) => e.preventDefault());
+  });
+}
+
+// ================= JUEGO =================
+function canStand(x, y) {
+  const r = 9;
+  return !(isBlockedPx(x - r, y - r) || isBlockedPx(x + r, y - r) ||
+           isBlockedPx(x - r, y + r) || isBlockedPx(x + r, y + r));
+}
+
+function update(dt, now) {
+  let dx = (keys['d'] || keys['arrowright'] ? 1 : 0) - (keys['a'] || keys['arrowleft'] ? 1 : 0) + dpad.x;
+  let dy = (keys['s'] || keys['arrowdown'] ? 1 : 0) - (keys['w'] || keys['arrowup'] ? 1 : 0) + dpad.y;
+  const len = Math.hypot(dx, dy);
+  if (len > 0) {
+    dx /= Math.max(1, len); dy /= Math.max(1, len);
+    const sp = 130 * RACES[me.race].speed * dt;
+    if (canStand(me.x + dx * sp, me.y)) me.x += dx * sp;
+    if (canStand(me.x, me.y + dy * sp)) me.y += dy * sp;
+  }
+  for (const o of Object.values(others)) {
+    const k = Math.min(1, dt * 10);
+    o.rx += (o.x - o.rx) * k;
+    o.ry += (o.y - o.ry) * k;
+  }
+  syncPosition(now);
+}
+
+function drawPlayer(p, x, y, isMe) {
+  const r = RACES[p.race] || RACES.human;
+  ctx.fillStyle = 'rgba(0,0,0,.28)';
+  ctx.beginPath(); ctx.ellipse(x, y + 10, 11, 5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = r.color;
+  ctx.beginPath(); ctx.arc(x, y, 12, 0, Math.PI * 2); ctx.fill();
+  ctx.lineWidth = 2; ctx.strokeStyle = isMe ? '#f2c14e' : '#1a1a1a'; ctx.stroke();
+  ctx.font = '16px system-ui, sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(r.icon, x, y + 1);
+  ctx.font = '12px system-ui, sans-serif';
+  ctx.fillStyle = '#fff'; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 3;
+  const label = String(p.name || '???').slice(0, 16) + (p.gender === 'f' ? ' ♀' : ' ♂');
+  ctx.strokeText(label, x, y - 22);
+  ctx.fillText(label, x, y - 22);
+}
+
+function draw() {
+  const camX = me.x - viewW / 2;
+  const camY = me.y - viewH / 2;
+  ctx.fillStyle = '#10243f';
+  ctx.fillRect(0, 0, viewW, viewH);
+
+  const x0 = Math.max(0, Math.floor(camX / TILE));
+  const y0 = Math.max(0, Math.floor(camY / TILE));
+  const x1 = Math.min(W - 1, Math.floor((camX + viewW) / TILE));
+  const y1 = Math.min(H - 1, Math.floor((camY + viewH) / TILE));
+
+  for (let ty = y0; ty <= y1; ty++) {
+    for (let tx = x0; tx <= x1; tx++) {
+      const t = map[ty][tx];
+      const px = Math.round(tx * TILE - camX);
+      const py = Math.round(ty * TILE - camY);
+      ctx.fillStyle = TILE_COLORS[t];
+      ctx.fillRect(px, py, TILE + 1, TILE + 1);
+      if (t === T.TREE) {
+        ctx.fillStyle = '#5b3a1e'; ctx.fillRect(px + 13, py + 18, 6, 12);
+        ctx.fillStyle = '#2d6a2a';
+        ctx.beginPath(); ctx.arc(px + 16, py + 14, 11, 0, Math.PI * 2); ctx.fill();
+      } else if (t === T.ROCK) {
+        ctx.fillStyle = '#5d5d66';
+        ctx.beginPath(); ctx.moveTo(px + 2, py + 30); ctx.lineTo(px + 16, py + 4); ctx.lineTo(px + 30, py + 30); ctx.closePath(); ctx.fill();
+      }
+    }
+  }
+
+  const list = [];
+  for (const o of Object.values(others)) list.push({ p: o, x: o.rx, y: o.ry, me: false });
+  list.push({ p: me, x: me.x, y: me.y, me: true });
+  list.sort((a, b) => a.y - b.y);
+  for (const e of list) drawPlayer(e.p, e.x - camX, e.y - camY, e.me);
+}
+
+function updateHud() {
+  const r = RACES[me.race];
+  const online = Object.keys(others).length + 1;
+  $('hud').innerHTML =
+    '<b>' + r.icon + ' ' + r.name + '</b> · ❤ ' + r.hp + '<br>' +
+    (net.status || '') + (net.on ? ' · ' + online + ' conectados' : '');
+}
+
+let last = performance.now();
+function loop(t) {
+  const dt = Math.min(0.05, (t - last) / 1000);
+  last = t;
+  update(dt, t);
+  draw();
+  requestAnimationFrame(loop);
+}
+
+function resize() {
+  const dpr = window.devicePixelRatio || 1;
+  viewW = window.innerWidth;
+  viewH = window.innerHeight;
+  canvas.width = Math.floor(viewW * dpr);
+  canvas.height = Math.floor(viewH * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+// ================= ARRANQUE =================
+window.addEventListener('resize', resize);
+buildCreate();
+bindInput();
+$('start').addEventListener('click', startGame);
+setInterval(() => { if (me) updateHud(); }, 500);
+
+  </script>
+</body>
+</html>
